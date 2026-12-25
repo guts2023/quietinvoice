@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuietInvoice — Private invoices on AnomaPay</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--txt:#e6edf3;--mut:#8b949e;--acc:#f0b90b;--grn:#3fb950;--red:#f85149}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt)}
+.wrap{max-width:880px;margin:0 auto;padding:20px 16px 60px}
+.banner{background:#3a2d04;border:1px solid var(--acc);color:#ffd866;padding:10px 14px;border-radius:10px;font-size:14px;margin-bottom:18px}
+h1{font-size:28px;margin:6px 0 4px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.card h2{margin:0 0 12px;font-size:17px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0d1117;color:var(--txt);font-size:15px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{background:var(--acc);color:#111;border:0;padding:11px 18px;border-radius:9px;font-weight:700;cursor:pointer;font-size:15px;margin-top:14px}
+button.ghost{background:transparent;color:var(--txt);border:1px solid var(--line);font-weight:500}
+.inv{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pill{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line)}
+.pill.paid{color:var(--grn);border-color:var(--grn)}.pill.open{color:var(--acc);border-color:var(--acc)}
+.mut{color:var(--mut);font-size:13px}.mono{font-family:ui-monospace,monospace;word-break:break-all;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left}
+.steps{margin:10px 0;padding-left:20px;color:var(--mut);font-size:14px}.steps li.done{color:var(--grn)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="banner">⚠️ Prototype demo: all on-chain actions are <b>simulated locally</b>. Real shielded transfers require the AnomaPay SDK + Heliax-issued backend/indexer credentials (see README.md).</div>
+<h1>Quiet<span>Invoice</span></h1>
+<p class="sub">Private invoices for freelancers &amp; creators — clients pay by link, amounts and relationships stay off the public ledger. Built for the BNB Privacy Hackathon · AnomaPay track.</p>
+
+<div class="card hidden" id="payCard">
+<h2>Pay invoice</h2>
+<div id="payInfo"></div>
+<ol class="steps" id="paySteps">
+<li>Validate Pay Address (SDK: isValidPayAddress)</li>
+<li>Build shielded transfer (TransferBuilder + resolver)</li>
+<li>Generate ZK proof via backend</li>
+<li>Settle on BSC via Protocol Adapter</li>
+</ol>
+<button id="payBtn">Pay privately (simulated)</button>
+</div>
+
+<div class="card">
+<h2>Create invoice</h2>
+<label>Client name</label><input id="client" placeholder="e.g. Acme Studio">
+<div class="row">
+<div><label>Amount (USDT)</label><input id="amount" type="number" min="0" step="0.01" placeholder="500"></div>
+<div><label>Due date</label><input id="due" type="date"></div>
+</div>
+<label>Memo</label><input id="memo" placeholder="e.g. Logo design — milestone 1">
+<label>Split with collaborator (%) — optional</label><input id="split" type="number" min="0" max="90" placeholder="0">
+<button id="createBtn">Create invoice link</button>
+<div id="linkOut" class="mono" style="margin-top:12px"></div>
+</div>
+
+<div class="card">
+<h2>My invoices</h2>
+<div id="list"><p class="mut">No invoices yet. Create one above.</p></div>
+</div>
+
+<div class="card">
+<h2>Who sees what?</h2>
+<table>
+<tr><th></th><th>Public transfer</th><th>QuietInvoice (shielded)</th></tr>
+<tr><td>Amount</td><td>Visible forever</td><td>Hidden in pool</td></tr>
+<tr><td>Who paid whom</td><td>Visible forever</td><td>Hidden in pool</td></tr>
+<tr><td>Deposit / withdraw</td><td>—</td><td>Public (honest edge)</td></tr>
+<tr><td>Accounting</td><td>Anyone can audit you</td><td>You disclose receipts selectively</td></tr>
+</table>
+<p class="mut">Privacy lives inside the shielded pool. Mint/burn touch your EVM wallet publicly — we say so up front.</p>
+</div>
+</div>
+
+<script>
+const DEMO_PAY_ADDRESS = "demo-pay-address-NightCoder-not-a-real-key";
+const $ = id => document.getElementById(id);
+const store = {
+  get(){ try{return JSON.parse(localStorage.getItem("qi_invoices")||"[]")}catch(e){return[]} },
+  set(v){ localStorage.setItem("qi_invoices", JSON.stringify(v)) }
+};
+function render(){
+  const invs = store.get();
+  $("list").innerHTML = invs.length ? invs.map((v,i)=>`
+    <div class="inv"><div><b>${v.client}</b> · ${v.amount} USDT
+    <div class="mut">${v.memo||""} ${v.due?("· due "+v.due):""} ${v.split?("· split "+v.split+"%"):""}</div></div>
+    <div><span class="pill ${v.paid?"paid":"open"}">${v.paid?"Paid":"Open"}</span>
+    ${v.paid?`<button class="ghost" onclick="receipt(${i})">Receipt</button>`:""}</div></div>`).join("")
+    : '<p class="mut">No invoices yet. Create one above.</p>';
+}
+window.receipt = i => {
+  const v = store.get()[i];
+  alert("Selective-disclosure receipt (demo)\nAmount: "+v.amount+" USDT\nPaid: yes\nClient identity: withheld\nShare this with your accountant — nobody else can reconstruct it from chain data.");
+};
+$("createBtn").onclick = () => {
+  const inv = {client:$("client").value||"Client", amount:$("amount").value||"0",
+    due:$("due").value, memo:$("memo").value, split:$("split").value, paid:false,
+    pay:DEMO_PAY_ADDRESS, id:Date.now().toString(36)};
+  const invs = store.get(); invs.unshift(inv); store.set(invs); render();
+  const link = location.origin + location.pathname + "#pay=" + btoa(JSON.stringify(inv));
+  $("linkOut").innerHTML = "Payment link (demo):<br>" + link;
+};
+// Payer view via #pay=
+if(location.hash.startsWith("#pay=")){
+  try{
+    const inv = JSON.parse(atob(location.hash.slice(5)));
+    $("payCard").classList.remove("hidden");
+    $("payInfo").innerHTML = `<p><b>${inv.amount} USDT</b> · ${inv.memo||"Invoice"}<br>
+      <span class="mut">To Pay Address:</span> <span class="mono">${inv.pay}</span><br>
+      <span class="mut">Amount and parties will not appear on the public ledger.</span></p>`;
+    $("payBtn").onclick = () => {
+      const steps = document.querySelectorAll("#paySteps li");
+      steps.forEach((li,i)=> setTimeout(()=>{ li.classList.add("done");
+        if(i===steps.length-1){
+          const invs = store.get().map(v=> v.id===inv.id ? {...v,paid:true} : v);
+          store.set(invs); render();
+          $("payBtn").textContent = "Paid ✓ (simulated)"; $("payBtn").disabled = true;
+        }}, 600*(i+1)));
+    };
+  }catch(e){}
+}
+render();
+</script>
+</body>
+</html>
