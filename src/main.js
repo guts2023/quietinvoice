@@ -41,13 +41,13 @@ $("createBtn").onclick = () => {
     due:$("due").value, memo:$("memo").value, split:splitPct, splitName:$("splitName").value, splitAddr, paid:false,
     pay:MY_PAY_ADDRESS, id:Date.now().toString(36)};
   const invs = store.get(); invs.unshift(inv); store.set(invs); render();
-  const link = location.origin + location.pathname + "#pay=" + btoa(JSON.stringify(inv));
+  const link = location.origin + location.pathname + "#pay=" + btoa(unescape(encodeURIComponent(JSON.stringify(inv))));
   $("linkOut").innerHTML = "Payment link (demo):<br>" + link;
 };
 // Payer view via #pay=
 if(location.hash.startsWith("#pay=")){
   try{
-    const inv = JSON.parse(atob(location.hash.slice(5)));
+    const inv = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(5)))));
     $("payCard").classList.remove("hidden");
     $("payInfo").innerHTML = `<p><b>${inv.amount} USDT</b> · ${inv.memo||"Invoice"}<br>
       <span class="mut">To Pay Address:</span> <span class="mono">${inv.pay}</span><br>
