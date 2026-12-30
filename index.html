@@ -29,10 +29,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
 </head>
 <body>
 <div class="wrap">
-<div class="banner">⚠️ Prototype demo: all on-chain actions are <b>simulated locally</b>. Real shielded transfers require the AnomaPay SDK + Heliax-issued backend/indexer credentials (see README.md).</div>
+<div class="banner">✅ Real AnomaPay SDK v2.0.1: your Pay Address below is generated &amp; validated locally by the official SDK. ⚠️ Shielded transfer itself is still <b>simulated</b> — it needs Heliax backend/indexer credentials (requested). Demo keyring only: do not send real funds.</div>
 <h1>Quiet<span>Invoice</span></h1>
-<p class="sub">Private invoices for freelancers &amp; creators — clients pay by link, amounts and relationships stay off the public ledger. Built for the BNB Privacy Hackathon · AnomaPay track.</p>
+<p class="sub">Private invoices with <b>automatic collaborator splits</b> — one client payment, atomically split to your team inside the shielded pool. Amounts and relationships stay off the public ledger. Built for the BNB Privacy Hackathon · AnomaPay track.</p>
 
+<div class="card"><h2>Your AnomaPay identity (real SDK)</h2>
+<p class="mut">Generated in your browser by <span class="mono">@anomaorg/anoma-app-sdk</span> createUserKeyring + getPayAddressFromKeyring. No credentials, no funds.</p>
+<div class="mono" id="myPay">Generating…</div><p class="mut" id="myPayValid"></p>
+<button class="ghost" id="regenBtn">Regenerate demo identity</button></div>
 <div class="card hidden" id="payCard">
 <h2>Pay invoice</h2>
 <div id="payInfo"></div>
@@ -53,7 +57,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
 <div><label>Due date</label><input id="due" type="date"></div>
 </div>
 <label>Memo</label><input id="memo" placeholder="e.g. Logo design — milestone 1">
-<label>Split with collaborator (%) — optional</label><input id="split" type="number" min="0" max="90" placeholder="0">
+<label>Collaborator split — the headline feature</label>
+<div class="row"><div><label>Collaborator name</label><input id="splitName" placeholder="e.g. Designer Mia"></div>
+<div><label>Share (%)</label><input id="split" type="number" min="0" max="90" placeholder="30"></div></div>
+<label>Collaborator Pay Address (validated by SDK)</label><input id="splitAddr" placeholder="Paste their AnomaPay Pay Address — or leave blank to demo-generate one">
+<p class="mut" id="splitValid"></p>
 <button id="createBtn">Create invoice link</button>
 <div id="linkOut" class="mono" style="margin-top:12px"></div>
 </div>
@@ -76,54 +84,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
 </div>
 </div>
 
-<script>
-const DEMO_PAY_ADDRESS = "demo-pay-address-NightCoder-not-a-real-key";
-const $ = id => document.getElementById(id);
-const store = {
-  get(){ try{return JSON.parse(localStorage.getItem("qi_invoices")||"[]")}catch(e){return[]} },
-  set(v){ localStorage.setItem("qi_invoices", JSON.stringify(v)) }
-};
-function render(){
-  const invs = store.get();
-  $("list").innerHTML = invs.length ? invs.map((v,i)=>`
-    <div class="inv"><div><b>${v.client}</b> · ${v.amount} USDT
-    <div class="mut">${v.memo||""} ${v.due?("· due "+v.due):""} ${v.split?("· split "+v.split+"%"):""}</div></div>
-    <div><span class="pill ${v.paid?"paid":"open"}">${v.paid?"Paid":"Open"}</span>
-    ${v.paid?`<button class="ghost" onclick="receipt(${i})">Receipt</button>`:""}</div></div>`).join("")
-    : '<p class="mut">No invoices yet. Create one above.</p>';
-}
-window.receipt = i => {
-  const v = store.get()[i];
-  alert("Selective-disclosure receipt (demo)\nAmount: "+v.amount+" USDT\nPaid: yes\nClient identity: withheld\nShare this with your accountant — nobody else can reconstruct it from chain data.");
-};
-$("createBtn").onclick = () => {
-  const inv = {client:$("client").value||"Client", amount:$("amount").value||"0",
-    due:$("due").value, memo:$("memo").value, split:$("split").value, paid:false,
-    pay:DEMO_PAY_ADDRESS, id:Date.now().toString(36)};
-  const invs = store.get(); invs.unshift(inv); store.set(invs); render();
-  const link = location.origin + location.pathname + "#pay=" + btoa(JSON.stringify(inv));
-  $("linkOut").innerHTML = "Payment link (demo):<br>" + link;
-};
-// Payer view via #pay=
-if(location.hash.startsWith("#pay=")){
-  try{
-    const inv = JSON.parse(atob(location.hash.slice(5)));
-    $("payCard").classList.remove("hidden");
-    $("payInfo").innerHTML = `<p><b>${inv.amount} USDT</b> · ${inv.memo||"Invoice"}<br>
-      <span class="mut">To Pay Address:</span> <span class="mono">${inv.pay}</span><br>
-      <span class="mut">Amount and parties will not appear on the public ledger.</span></p>`;
-    $("payBtn").onclick = () => {
-      const steps = document.querySelectorAll("#paySteps li");
-      steps.forEach((li,i)=> setTimeout(()=>{ li.classList.add("done");
-        if(i===steps.length-1){
-          const invs = store.get().map(v=> v.id===inv.id ? {...v,paid:true} : v);
-          store.set(invs); render();
-          $("payBtn").textContent = "Paid ✓ (simulated)"; $("payBtn").disabled = true;
-        }}, 600*(i+1)));
-    };
-  }catch(e){}
-}
-render();
-</script>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

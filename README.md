@@ -1,42 +1,42 @@
 # QuietInvoice
 
-Private invoices for freelancers and creators, built for the **BNB Privacy
-Hackathon — AnomaPay track ("Onchain Privacy Made Easy")**.
+Private invoice links with automatic collaborator splits — get paid on BSC without publishing your rates, clients, or income.
 
-Getting paid on a public chain means your income, client list, and rates are
-public forever. QuietInvoice keeps the familiar invoice flow — send a link,
-client clicks and pays — while the amount and the payer/payee relationship
-stay off the public ledger via AnomaPay shielded transfers. When you need
-accounting records, export a **selective-disclosure receipt** that shows only
-what your accountant needs.
+Built for the **BNB Privacy Hackathon · AnomaPay track** ("Onchain Privacy Made Easy") by NightCoder.
 
-## Flow
+**Live demo:** https://quietinvoice.pages.dev
 
-1. **Create** — enter client name, amount (USDT), memo, due date; get a
-   payment link (contains a Pay Address and invoice details, never keys).
-2. **Pay** — the client opens the link, sees the amount plus a plain-language
-   "who can see what" explainer, and pays with one shielded transfer.
-3. **Reconcile** — invoice flips to *paid*; export a selective-disclosure
-   receipt, and optionally split the payout to collaborators by percentage.
+## What it does
 
-## Run the prototype
+1. **Create** — fill in client, amount (USDT), memo, due date, and optionally a collaborator split (name, %, their AnomaPay Pay Address). You get a shareable payment link. The link carries invoice details and Pay Addresses, never keys.
+2. **Pay** — the client opens the link, sees exactly what will and won't be visible, and pays in one click. One shielded transfer settles the invoice and atomically splits the collaborator's share inside the pool.
+3. **Reconcile** — the invoice flips to Paid. Export a selective-disclosure receipt (amount + date) for accounting that reveals nothing about who paid.
 
-No build step — open `index.html` in any browser, or serve the folder:
+## Real vs. simulated (honest status)
+
+- ✅ **Real AnomaPay SDK integration:** the demo runs the official `@anomaorg/anoma-app-sdk` v2.0.1 in the browser — `createUserKeyring()` generates a real keyring, `getPayAddressFromKeyring()` derives a real Pay Address, and `isValidPayAddress()` validates the payee, collaborator, and payer-side addresses.
+- ✅ **Full front-end flow:** create → share link → payer view → Paid status → selective-disclosure receipt, persisted in localStorage.
+- ⚠️ **Simulated:** the shielded transfer itself is simulated locally and clearly labelled in the UI (banner + "Pay privately (simulated)" button), because the SDK's transfer backend and indexer require credentials issued by Heliax. Credentials have been requested; the real `TransferBackendClient.transfer()` flow drops into the same interface once granted.
+- Privacy lives inside the shielded pool; mint/burn (deposit/withdraw) still touch the public EVM wallet. The in-app "Who sees what?" table says so up front.
+- Demo keyring only, stored in your browser — **do not send real funds**.
+
+## Run locally
 
 ```bash
-python3 -m http.server 8000
-# then visit http://localhost:8000
+npm install
+npm run dev     # Vite dev server
+npm run build   # production build to dist/
+npm test        # SDK smoke test (keyring + Pay Address validation)
 ```
 
-## Status — honest labeling
+## Tech
 
-This is a **front-end prototype**: invoice creation, payment-link
-encode/parse, the shielded-payment step sequence, receipts, split math, and
-the privacy comparison table all work locally, but every on-chain action is
-**simulated** (the page says so in a banner) and the Pay Address is a demo
-placeholder.
+- Vite + vanilla JS single-page app, localStorage persistence, static deploy (Cloudflare Pages)
+- `@anomaorg/anoma-app-sdk` v2.0.1 — `initSdk`, `createUserKeyring`, `getPayAddressFromKeyring`, `isValidPayAddress`, keyring JSON (de)serialization
+- Invoice links encode the payload (amount, memo, due date, split, Pay Addresses) in the URL hash — no server, no keys in the link
+- Transfer integration target (pending Heliax credentials): `TransferBuilder` + `ParametersDraftResolver` (multi-receiver for splits) + `PayloadBuilder` → `TransferBackendClient.transfer()`, status polled to `Proven`; chain: BSC, asset: USDT
 
-The real integration path uses `@anomaorg/anoma-app-sdk`: passkey-derived
-keyring → Pay Address → `TransferBuilder` shielded transfer with backend
-proof generation → settlement on BNB Chain. Live transfers additionally
-require Heliax-issued backend/indexer credentials, which is the next step.
+## Roadmap
+
+- On credentials: real shielded transfer with multi-receiver split, balance discovery, mint/burn
+- Passkey-derived keyring (`createUserKeyringFromPasskey`), recurring invoices, multi-collaborator splits, PDF receipts
